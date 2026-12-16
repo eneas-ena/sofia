@@ -38,7 +38,7 @@
   color-scheme:dark;
 }
 *{box-sizing:border-box;margin:0;padding:0}
-html{font-size:100%;-webkit-text-size-adjust:100%}
+html{font-size:100%;-webkit-text-size-adjust:100%;touch-action:manipulation}
 body{font-family:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;background:var(--fundo);color:var(--texto);font-size:1rem;line-height:1.5;-webkit-font-smoothing:antialiased}
 button{font:inherit;color:inherit}
 :focus-visible{outline:3px solid var(--primaria);outline-offset:2px}
@@ -138,6 +138,24 @@ h1:focus,h2:focus,[tabindex="-1"]:focus{outline:none}
 .bola.hoje{border:2px solid var(--primaria);color:var(--primaria)}
 .dia.hoje{color:var(--primaria);font-weight:600}
 
+/* ===================== PRIVACIDADE / MENORES ===================== */
+.priv h2{font-size:1rem;font-weight:700;margin:20px 0 4px}
+.priv p,.priv li{color:var(--texto)}
+.priv ul{padding-left:20px;margin-top:4px}
+.priv li{margin:4px 0}
+.priv a{color:var(--primaria);font-weight:600}
+.adm-selo.menor{background:#FEF3C7;color:#92400E}
+.adm-selo.semidade{background:var(--erro-suave);color:var(--erro)}
+.adm-selos{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+.adm-resp{margin-top:10px;padding:10px 12px;border-radius:10px;background:var(--destaque);font-size:.875rem;line-height:1.35rem}
+.adm-resp strong{font-weight:700}
+.adm-aut{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.adm-aut label{font-size:.875rem;color:var(--texto2)}
+.adm-aut input,.adm-aut textarea{width:100%;min-height:44px;padding:8px 12px;border:1px solid var(--borda);border-radius:10px;background:var(--superficie);color:var(--texto);font:inherit;font-size:1rem}
+.adm-aut textarea{min-height:72px;resize:vertical}
+.adm-aut button{min-height:44px;border-radius:10px;border:none;background:var(--primaria);color:var(--sobre-primaria);font-weight:700;cursor:pointer}
+.adm-botoes button:disabled{opacity:.5;cursor:not-allowed}
+
 /* ===================== AULA COM IA ===================== */
 .conversa{display:flex;flex-direction:column}
 .fala-aluna{align-self:flex-end;max-width:80%;background:var(--superficie);border:1px solid var(--borda);border-radius:16px;padding:8px 16px;margin:4px 0 8px}
@@ -214,9 +232,9 @@ h1:focus,h2:focus,[tabindex="-1"]:focus{outline:none}
 'use strict';
 
 /* =========================================================
-   SOFIA — Etapa 4 (aula de verdade com a IA)
+   SOFIA — v0.6.0 (menores só com autorização do responsável; privacidade)
    ========================================================= */
-const VERSAO = '0.5.0';
+const VERSAO = '0.6.0';
 
 /* ---------- Supabase (já preenchido) ---------- */
 const SUPABASE_URL   = 'https://ghjbljypxksubmcsvaig.supabase.co';
@@ -251,12 +269,24 @@ function esc(s) {
 const LETRAS = ['A', 'B', 'C', 'D', 'E'];
 
 /* ---------- Cadastro ---------- */
+const OPC_MAIOR = 'Sim, tenho 18 anos ou mais';
+const OPC_MENOR = 'Não, tenho menos de 18';
+const CONTATO = 'eneaspr+vidas@gmail.com';
+/* Perguntas que valem para este cadastro (a do responsável só aparece para menor) */
+function pergCad() { return PERG_CAD.filter(function (p) { return !p.so || p.so(cad.dados); }); }
 const PERG_CAD = [
   { chave: 'nome', tipo: 'texto', rotulo: 'Seu nome',
     fala: function () { return 'Oi! Eu sou a Sofia. Como você prefere que eu te chame?'; },
     ajuda: 'Só o primeiro nome já basta.' },
+  { chave: 'idade', rotulo: 'Idade',
+    fala: function (d) { return 'Prazer, ' + esc(d.nome) + '! Você tem 18 anos ou mais?'; },
+    opcoes: [OPC_MAIOR, OPC_MENOR],
+    ajuda: 'Não pedimos a sua data de nascimento. Quem tem menos de 18 anos só começa a estudar depois que o pai, a mãe ou o responsável autorizar.' },
+  { chave: 'resp', tipo: 'resp', rotulo: 'Responsável', so: function (d) { return d.idade === OPC_MENOR; },
+    fala: function () { return 'Como você tem menos de 18 anos, preciso da autorização do seu pai, mãe ou responsável. Quem é essa pessoa e como falar com ela?'; },
+    ajuda: 'Usamos esse contato só para pedir a autorização. Seu cadastro fica aguardando até o responsável autorizar.' },
   { chave: 'curso', rotulo: 'Curso desejado',
-    fala: function (d) { return 'Prazer, ' + esc(d.nome) + '! Qual curso você sonha em fazer?'; },
+    fala: function () { return 'Qual curso você sonha em fazer?'; },
     opcoes: ['Medicina', 'Enfermagem', 'Odontologia', 'Outro curso'],
     ajuda: 'Você pode mudar isso depois. Usamos essa resposta só para montar o seu plano.' },
   { chave: 'ano', rotulo: 'Ano do ENEM',
@@ -497,7 +527,8 @@ let telaAnterior = null;
 let cad = { passo: 0, dados: {} };
 let ent = { usuario: '', pin: '', esqueci: false };
 let pend = null;   // conta criada, aguardando aprovação
-let adm = { email: '', senha: '', token: null, lista: [], filtro: 'pendente', pinPara: null, pin: '', confirmar: null, aviso: null };
+let privDoCadastro = false, privVolta = null;
+let adm = { email: '', senha: '', token: null, lista: [], filtro: 'pendente', pinPara: null, pin: '', confirmar: null, aviso: null, autPara: null, aut: {} };
 let dg = { i: 0, resp: [], sel: null };
 let au = null;
 let veioDaAula = false;
@@ -616,6 +647,7 @@ TELAS.boas = function () {
       '<p class="legenda" style="text-align:center;margin-top:12px">Gratuito · leva cerca de 2 minutos</p>' +
       '<button class="btn btn-secundario" data-acao="irEntrar" style="margin-top:16px">Já tenho cadastro</button>' +
       versao() +
+      '<button class="btn-link" data-acao="irPrivacidade" style="font-size:.875rem;margin-top:0">Como a Sofia cuida de você</button>' +
       '<button class="btn-link" data-acao="irAdm" style="font-size:.8rem;font-weight:500;margin-top:0">Área do administrador</button>' +
     '</div></main>';
 };
@@ -634,12 +666,17 @@ TELAS.entrar = function () {
 
 /* 02 Cadastro */
 TELAS.cadastro = function () {
-  const p = PERG_CAD[cad.passo], d = cad.dados, total = PERG_CAD.length;
+  const lista = pergCad(), p = lista[cad.passo], d = cad.dados, total = lista.length;
   const valor = d[p.chave];
   let corpo;
   if (p.tipo === 'texto') {
     corpo = '<div class="campo"><label for="campo-nome" class="legenda">Seu primeiro nome</label>' +
       '<input id="campo-nome" type="text" autocomplete="given-name" autocapitalize="words" maxlength="30" enterkeyhint="next" value="' + esc(valor || '') + '"></div>';
+  } else if (p.tipo === 'resp') {
+    corpo = '<div class="campo"><label for="campo-resp-nome" class="legenda">Nome do responsável</label>' +
+      '<input id="campo-resp-nome" type="text" autocomplete="off" autocapitalize="words" maxlength="60" value="' + esc(d.respNome || '') + '"></div>' +
+      '<div class="campo"><label for="campo-resp-contato" class="legenda">Telefone ou e-mail do responsável</label>' +
+      '<input id="campo-resp-contato" type="text" autocomplete="off" inputmode="email" autocapitalize="none" spellcheck="false" maxlength="80" value="' + esc(d.respContato || '') + '"></div>';
   } else if (p.tipo === 'pin') {
     corpo = campoPin('campo-pin', 'Crie o seu PIN', d.pin, 'new-password') +
       campoPin('campo-pin2', 'Digite o PIN de novo', d.pin2, 'new-password') +
@@ -666,8 +703,9 @@ function avisoPin() {
   return '';
 }
 function cadPodeSeguir() {
-  const p = PERG_CAD[cad.passo], d = cad.dados, v = d[p.chave];
+  const p = pergCad()[cad.passo], d = cad.dados, v = d[p.chave];
   if (p.opcional) return true;
+  if (p.tipo === 'resp') return (d.respNome || '').trim().length >= 2 && (d.respContato || '').trim().length >= 5;
   if (p.tipo === 'texto') return !!(v && v.trim());
   if (p.tipo === 'pin') return /^\d{4}$/.test(d.pin || '') && d.pin === d.pin2;
   return !!v;
@@ -683,16 +721,43 @@ TELAS.contaCriada = function () {
     '<div class="acoes">' + botao('irDiagIntro', 'Continuar') + '</div></main>';
 };
 
+/* Aviso de privacidade, em linguagem simples */
+TELAS.privacidade = function () {
+  return '<main class="tela priv">' + topo('privVoltar', 'Como a Sofia cuida de você') +
+    balao('Antes de começar, leia rapidinho. É curto e importante.') +
+    '<h2>A Sofia é uma inteligência artificial</h2>' +
+    '<p>Ela é uma IA (o Claude, da empresa Anthropic), não uma pessoa. Ajuda bastante, mas <strong>pode errar</strong>. Se alguma resposta parecer estranha, confira no livro ou com um professor.</p>' +
+    '<h2>O que guardamos</h2><ul>' +
+      '<li>Seu primeiro nome, o curso e o ano do ENEM que você quer e quanto tempo estuda por dia.</li>' +
+      '<li>Se você tem 18 anos ou mais (só sim ou não).</li>' +
+      '<li>Seus resultados e um resumo de cada aula, para a Sofia saber de onde continuar.</li>' +
+      '<li>Seu PIN, guardado embaralhado: ninguém consegue ler, nem o administrador.</li></ul>' +
+    '<h2>Se você tem menos de 18 anos</h2>' +
+    '<p>Guardamos também o nome e o contato do seu pai, mãe ou responsável. Você só começa a estudar <strong>depois que ele autorizar</strong>.</p>' +
+    '<h2>O que não pedimos</h2>' +
+    '<p>Sobrenome, data de nascimento, escola, endereço, fotos ou redes sociais.</p>' +
+    '<h2>O que vai para a IA</h2>' +
+    '<p>Só a aula: a matéria, as suas respostas e os seus resultados. <strong>Seu nome não vai.</strong> Mesmo assim, não escreva nas respostas seu nome completo, telefone, endereço ou redes sociais.</p>' +
+    '<h2>Dúvidas ou quer apagar seus dados?</h2>' +
+    '<p>Escreva para <a href="mailto:' + CONTATO + '">' + CONTATO + '</a>. Se você é menor de idade, seu responsável também pode pedir.</p>' +
+    '<div class="acoes">' +
+      (privDoCadastro ? botao('privAceitar', 'Entendi, quero começar') : '') +
+      '<button class="btn btn-secundario" data-acao="privVoltar">Voltar</button>' + versao() + '</div></main>';
+};
+
 /* Conta aguardando aprovação */
 TELAS.aguardando = function () {
   const p = pend || {};
   return '<main class="tela">' +
     '<div class="topo" style="justify-content:flex-end">' + botaoTema() + '</div>' +
     '<h1 class="titulo" tabindex="-1">Aguardando aprovação</h1>' +
-    balao('Olá' + (p.nome ? ', ' + esc(p.nome) : '') + '! Sua conta foi criada e está <strong>aguardando a aprovação</strong> do responsável pelo app.<br><br>Assim que ela for aprovada, é só entrar com o seu usuário e o seu PIN.') +
+    (p.menor
+      ? balao('Olá' + (p.nome ? ', ' + esc(p.nome) : '') + '! Sua conta foi criada e está <strong>aguardando a autorização do seu pai, mãe ou responsável</strong>.<br><br>Vamos falar com ele pelo contato que você informou. Depois que ele autorizar, a conta é liberada e você entra com o seu usuário e o seu PIN.') +
+        '<p class="legenda" style="margin-top:4px">Dúvidas: ' + CONTATO + '</p>'
+      : balao('Olá' + (p.nome ? ', ' + esc(p.nome) : '') + '! Sua conta foi criada e está <strong>aguardando a aprovação</strong> do responsável pelo app.<br><br>Assim que ela for aprovada, é só entrar com o seu usuário e o seu PIN.')) +
     '<section class="cartao cartao-destaque"><p class="rotulo">SEU USUÁRIO</p><p class="usuario-grande">' + esc(p.usuario || '') + '</p></section>' +
     '<p class="legenda" style="margin-top:12px">Anote o usuário junto com o PIN que você criou.</p>' +
-    '<div class="acoes">' + caixaErro() + botao('aguardandoEntrar', 'Já fui aprovada · Entrar') +
+    '<div class="acoes">' + caixaErro() + botao('aguardandoEntrar', 'Minha conta foi liberada · Entrar') +
     '<button class="btn btn-secundario" data-acao="entrarVoltar">Voltar ao início</button>' + versao() + '</div></main>';
 };
 
@@ -729,9 +794,13 @@ TELAS.adm = function () {
         '<div class="adm-cab"><div><div class="adm-nome">' + esc(a.nome) + '</div>' +
         '<div class="adm-info">usuário <strong>' + esc(a.usuario) + '</strong>' + (a.curso ? ' · ' + esc(a.curso) : '') + (a.ano_enem ? ' · ENEM ' + a.ano_enem : '') + '</div>' +
         '<div class="adm-info">Cadastro em ' + esc(a.criado_em || '') + ' · ' + (a.aulas || 0) + ' aula(s)' + (a.ultimo_dia ? ' · estudou em ' + esc(a.ultimo_dia) : '') + '</div></div>' +
-        '<span class="adm-selo ' + a.situacao + '">' + selo[a.situacao] + '</span></div>' +
+        '<div class="adm-selos"><span class="adm-selo ' + a.situacao + '">' + selo[a.situacao] + '</span>' +
+          (a.maior_idade === false ? '<span class="adm-selo menor">Menor de idade</span>' : a.maior_idade == null ? '<span class="adm-selo semidade">Idade não informada</span>' : '') +
+        '</div></div>' +
+        admBlocoMenor(a) +
         '<div class="adm-botoes">' +
-          (a.situacao !== 'aprovado' ? '<button class="ok" data-acao="admAprovar" data-valor="' + a.id + '">Aprovar</button>' : '') +
+          (a.situacao !== 'aprovado' ? '<button class="ok" data-acao="admAprovar" data-valor="' + a.id + '"' + (admPodeAprovar(a) ? '' : ' disabled') + '>' + (admPodeAprovar(a) ? 'Aprovar' : (a.maior_idade == null ? 'Aprovar (falta a idade)' : 'Aprovar (falta autorização)')) + '</button>' : '') +
+          (a.maior_idade == null ? '<button data-acao="admIdade" data-valor="' + a.id + '|1">Marcar 18+</button><button data-acao="admIdade" data-valor="' + a.id + '|0">Marcar menor</button>' : '') +
           (a.situacao !== 'bloqueado' ? '<button data-acao="admBloquear" data-valor="' + a.id + '">Bloquear</button>' : '') +
           '<button data-acao="admPinAbrir" data-valor="' + a.id + '">PIN novo</button>' +
           '<button class="perigo' + (conf ? ' confirmar' : '') + '" data-acao="admExcluir" data-valor="' + a.id + '">' + (conf ? 'Confirmar exclusão' : 'Excluir') + '</button>' +
@@ -742,6 +811,33 @@ TELAS.adm = function () {
     '<div class="acoes"><button class="btn btn-secundario" data-acao="admRecarregar">Atualizar lista</button>' +
     '<button class="btn btn-secundario" data-acao="admSair">Sair da área do administrador</button>' + versao() + '</div></main>';
 };
+
+function admPodeAprovar(a) { return a.maior_idade === true || (a.maior_idade === false && !!a.aut_registrada_em); }
+function admBlocoMenor(a) {
+  if (a.maior_idade !== false) return '';
+  let h = '<div class="adm-resp"><strong>Responsável:</strong> ' + (a.resp_nome ? esc(a.resp_nome) : '<em>não informado</em>') +
+    (a.resp_contato ? ' · ' + esc(a.resp_contato) : '') + '<br>';
+  if (a.aut_registrada_em) {
+    h += '<strong>Autorizou em ' + esc(a.aut_data) + ':</strong> ' + esc(a.aut_como) +
+      '<br><span class="adm-info">Registrado em ' + esc(a.aut_registrada_em) + '</span>';
+  } else {
+    h += '<strong>Autorização: não registrada.</strong> A conta não pode ser aprovada sem ela.';
+  }
+  h += '</div>';
+  if (!a.aut_registrada_em && adm.autPara !== a.id) {
+    h += '<div class="adm-botoes"><button data-acao="admAutAbrir" data-valor="' + a.id + '">Registrar autorização do responsável</button></div>';
+  }
+  if (adm.autPara === a.id) {
+    const t = adm.aut;
+    h += '<div class="adm-aut">' +
+      '<label for="aut-rnome">Nome do responsável</label><input id="aut-rnome" type="text" maxlength="60" value="' + esc(t.rnome) + '">' +
+      '<label for="aut-rcont">Contato do responsável</label><input id="aut-rcont" type="text" maxlength="80" value="' + esc(t.rcont) + '">' +
+      '<label for="aut-como">Como autorizou</label><textarea id="aut-como" maxlength="300" placeholder="Ex.: conversa por WhatsApp com a mãe, que autorizou o uso do app">' + esc(t.como) + '</textarea>' +
+      '<label for="aut-data">Quando autorizou</label><input id="aut-data" type="date" max="' + hojeISO() + '" value="' + esc(t.data) + '">' +
+      '<button data-acao="admAutSalvar" data-valor="' + a.id + '">Salvar autorização</button></div>';
+  }
+  return h;
+}
 
 /* Diagnóstico — apresentação */
 TELAS.diagIntro = function () {
@@ -919,7 +1015,8 @@ TELAS.aula = function () {
         : '<button class="btn btn-primario" data-acao="aulaDepoisQuestao">Continuar</button>';
     } else if (atual.espera === 'resposta_aberta') {
       interacao = '<div class="campo" style="margin-top:0"><label for="campo-aberta" class="legenda">Sua resposta</label>' +
-        '<textarea id="campo-aberta" rows="4" maxlength="1500">' + esc(au.textoAberto || '') + '</textarea></div>' +
+        '<textarea id="campo-aberta" rows="4" maxlength="1500" aria-describedby="dica-aberta">' + esc(au.textoAberto || '') + '</textarea>' +
+        '<p class="legenda" id="dica-aberta" style="margin-top:6px">Não escreva seu nome completo, telefone, endereço ou redes sociais.</p></div>' +
         '<button class="btn btn-primario" data-acao="aulaEnviarAberta"' + ((au.textoAberto || '').trim() ? '' : ' disabled') + ' style="margin-top:8px">Enviar resposta</button>';
     } else if (atual.espera === 'fim') {
       interacao = botao('aulaConcluir', 'Concluir aula');
@@ -975,6 +1072,7 @@ TELAS.progresso = function () {
     '<h2 class="subtitulo" style="margin-top:8px">Sua evolução</h2>' +
     '<p class="legenda">Você hoje em relação a você antes, sem rankings</p>' + linhas +
     '<p class="legenda" style="text-align:center;margin-top:24px">Usuário: <strong>' + esc(S.perfil.usuario) + '</strong></p>' +
+    '<button class="btn-link" data-acao="irPrivacidade" style="margin-top:0">Como a Sofia cuida de você</button>' +
     '<button class="btn-link" data-acao="sair" style="margin-top:0">Sair desta conta</button>' +
     versao() + '</main>' + nav('progresso');
 };
@@ -1120,7 +1218,10 @@ const ACOES = {
     aplicarTema(); render('[data-acao="tema"]');
   },
   tentarDeNovo: function () { iniciar(); },
-  comecar: function () { cad = { passo: 0, dados: {} }; ir('cadastro'); },
+  comecar: function () { privDoCadastro = true; ir('privacidade'); },
+  privAceitar: function () { cad = { passo: 0, dados: {} }; ir('cadastro'); },
+  irPrivacidade: function () { privDoCadastro = false; privVolta = tela; ir('privacidade'); },
+  privVoltar: function () { ir(privDoCadastro ? 'boas' : (privVolta || 'boas')); },
   irEntrar: function () { ent = { usuario: '', pin: '', esqueci: false }; ir('entrar'); },
   entrarVoltar: function () { ir('boas'); },
   esqueciPin: function () { ent.esqueci = true; render(); },
@@ -1166,32 +1267,56 @@ const ACOES = {
       adm.confirmar = null; adm.aviso = 'Conta excluída.';
     });
   },
-  admSair: function () { adm = { email: adm.email, senha: '', token: null, lista: [], filtro: 'pendente', pinPara: null, pin: '', confirmar: null, aviso: null }; ir('boas'); },
+  admSair: function () { adm = { email: adm.email, senha: '', token: null, lista: [], filtro: 'pendente', pinPara: null, pin: '', confirmar: null, aviso: null, autPara: null, aut: {} }; ir('boas'); },
+  admIdade: function (v) {
+    const p = String(v).split('|'), id = p[0], maior = p[1] === '1';
+    if (maior && !confirm('Marcar como 18 anos ou mais? Se houver dados do responsável, eles serão apagados.')) return;
+    admExecutar(async function () {
+      await rpc('adm_idade', { p_id: id, p_maior: maior }, adm.token);
+      adm.autPara = null; adm.aviso = maior ? 'Marcado como 18+.' : 'Marcado como menor de idade. Registre a autorização do responsável antes de aprovar.';
+    });
+  },
+  admAutAbrir: function (id) {
+    const a = adm.lista.find(function (x) { return x.id === id; }) || {};
+    adm.autPara = adm.autPara === id ? null : id; adm.pinPara = null; adm.confirmar = null;
+    adm.aut = { rnome: a.resp_nome || '', rcont: a.resp_contato || '', como: '', data: hojeISO() };
+    render('#aut-como');
+  },
+  admAutSalvar: function (id) {
+    const t = adm.aut;
+    admExecutar(async function () {
+      await rpc('adm_autorizar', { p_id: id, p_resp_nome: t.rnome, p_resp_contato: t.rcont, p_como: t.como, p_data: t.data }, adm.token);
+      adm.autPara = null; adm.aviso = 'Autorização registrada. Agora você pode aprovar a conta.';
+    });
+  },
   entrar: function () {
     if (!(ent.usuario.trim() && /^\d{4}$/.test(ent.pin))) return;
     executar(async function () {
       const r = await rpc('entrar', { p_usuario: ent.usuario.trim(), p_pin: ent.pin });
       ent.pin = '';
-      if (r.pendente) { pend = { usuario: r.usuario, nome: r.nome }; ir('aguardando'); return; }
+      if (r.pendente) { pend = { usuario: r.usuario, nome: r.nome, menor: !!r.menor }; ir('aguardando'); return; }
       token = r.token; gravarToken(token);
       await carregarDados();
       ir(S.diagFeito ? 'inicio' : 'diagIntro');
     });
   },
 
-  cadOpcao: function (v) { cad.dados[PERG_CAD[cad.passo].chave] = v; render('[data-acao="cadOpcao"][aria-checked="true"]'); },
+  cadOpcao: function (v) { cad.dados[pergCad()[cad.passo].chave] = v; render('[data-acao="cadOpcao"][aria-checked="true"]'); },
   cadContinuar: function () {
     if (!cadPodeSeguir()) return;
-    if (cad.passo < PERG_CAD.length - 1) { cad.passo++; erroMsg = null; telaAnterior = null; render(); return; }
-    const d = cad.dados;
+    if (cad.passo < pergCad().length - 1) { cad.passo++; erroMsg = null; telaAnterior = null; render(); return; }
+    const d = cad.dados, menor = d.idade === OPC_MENOR;
     executar(async function () {
       const r = await rpc('cadastrar', {
         p_nome: d.nome.trim(), p_curso: d.curso,
         p_ano: parseInt(String(d.ano).replace(/\D/g, ''), 10) || null,
-        p_tempo: d.tempo, p_adaptacao: d.adaptacao || null, p_pin: d.pin
+        p_tempo: d.tempo, p_adaptacao: d.adaptacao || null, p_pin: d.pin,
+        p_maior: !menor,
+        p_resp_nome: menor ? d.respNome.trim() : null,
+        p_resp_contato: menor ? d.respContato.trim() : null
       });
       cad = { passo: 0, dados: {} };          // o PIN não fica guardado no celular
-      if (r.pendente || !r.token) { pend = { usuario: r.usuario, nome: r.nome }; ir('aguardando'); return; }
+      if (r.pendente || !r.token) { pend = { usuario: r.usuario, nome: r.nome, menor: !!r.menor }; ir('aguardando'); return; }
       token = r.token; gravarToken(token);
       await carregarDados();
       ir('contaCriada');
@@ -1330,6 +1455,12 @@ app.addEventListener('input', function (e) {
   }
   const v = e.target.value;
   if (id === 'campo-nome') cad.dados.nome = v;
+  else if (id === 'campo-resp-nome') cad.dados.respNome = v;
+  else if (id === 'campo-resp-contato') cad.dados.respContato = v;
+  else if (id === 'aut-rnome' || id === 'aut-rcont' || id === 'aut-como' || id === 'aut-data') {
+    adm.aut[{ 'aut-rnome': 'rnome', 'aut-rcont': 'rcont', 'aut-como': 'como', 'aut-data': 'data' }[id]] = v;
+    return;
+  }
   else if (id === 'campo-pin') cad.dados.pin = v;
   else if (id === 'campo-pin2') cad.dados.pin2 = v;
   else if (id === 'campo-usuario') ent.usuario = v;
